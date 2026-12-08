@@ -1,95 +1,128 @@
 # NIS2 Asset Tracker
 
-## Descrizione del progetto
+Database relazionale PostgreSQL per censire asset, servizi, referenti e fornitori esterni di un'organizzazione, a supporto della gestione del rischio informatico prevista dalla direttiva NIS2 (D.Lgs. 138/2024).
 
-NIS2 Asset Tracker è un progetto di database relazionale sviluppato con PostgreSQL, finalizzato alla gestione e al monitoraggio degli asset informatici di un'organizzazione, con particolare attenzione agli aspetti legati alla sicurezza informatica e alla gestione delle dipendenze da fornitori esterni.
+Progetto sviluppato come project work universitario da **Flavio Nuncibello**.
 
-Il progetto nasce con l'obiettivo di centralizzare le informazioni relative alle organizzazioni, ai servizi, agli asset, ai contatti responsabili e alle terze parti, facilitando la consultazione e l'organizzazione dei dati.
+> Il database è uno strumento di supporto: organizza le informazioni utili alla gestione del rischio, ma non garantisce da solo la conformità alla normativa NIS2.
 
-## Obiettivi del progetto
+## Funzionalità
 
-- Organizzare e centralizzare le informazioni sugli asset informatici.
-- Classificare gli asset in base al livello di criticità.
-- Collegare gli asset ai servizi e ai relativi responsabili.
-- Individuare e gestire le dipendenze dai fornitori esterni.
-- Tracciare le modifiche del livello di criticità degli asset.
-- Predisporre una struttura dati utile a supportare le attività di gestione del rischio informatico.
+- **Inventario degli asset**, collegati all'organizzazione, al servizio che supportano e al loro responsabile.
+- **Classificazione della criticità** con valori controllati: `Bassa`, `Media`, `Alta`, `Critica`.
+- **Mappatura della catena di fornitura**: dipendenze tra asset e fornitori esterni (terze parti).
+- **Responsabilità** dei contatti sugli asset, con il tipo di ruolo ricoperto.
+- **Storico automatico** delle variazioni di criticità, tramite funzione PL/pgSQL e trigger.
+- **Vista di esportazione** (`acn_export`) che riunisce in un'unica interrogazione organizzazioni, servizi, asset, responsabili e fornitori.
 
-## Tecnologie utilizzate
+## Struttura della repository
 
-- **PostgreSQL:** sistema di gestione del database relazionale.
-- **SQL:** linguaggio utilizzato per la definizione delle tabelle, delle relazioni e delle funzionalità del database.
-- **GitHub:** piattaforma utilizzata per la condivisione e la consultazione del codice sorgente.
+```
+├── nis2_asset_tracker.sql      # script di creazione del database
+├── docs/
+│   └── diagramma_ER_NIS2.png   # diagramma Entità-Relazione
+└── README.md
+```
 
-## Struttura del database
+## Modello dei dati
 
-Il database comprende strutture dedicate alla gestione di:
+![Diagramma E-R](docs/diagramma_ER_NIS2.png)
 
-- Organizzazioni.
-- Contatti e responsabili.
-- Servizi.
-- Asset informatici.
-- Fornitori e soggetti terzi.
-- Dipendenze tra asset e terze parti.
-- Storico delle modifiche.
+| Tabella | Contenuto |
+|---|---|
+| `organization` | Organizzazioni (nome, codice fiscale univoco, settore) |
+| `contact` | Referenti di ogni organizzazione (e-mail univoca) |
+| `service` | Servizi erogati, con livello di criticità |
+| `asset` | Risorse informatiche, con servizio, responsabile e criticità |
+| `third_party` | Fornitori esterni |
+| `asset_dependency` | Dipendenze asset → fornitore (molti-a-molti) |
+| `responsibility` | Responsabilità dei contatti sugli asset (molti-a-molti) |
+| `asset_history` | Storico delle variazioni di criticità |
 
-Le relazioni tra le tabelle consentono di rappresentare i collegamenti tra le diverse componenti dell'organizzazione.
+### Vincoli di integrità
 
-## Funzionalità implementate
+- `org_id` obbligatorio per contatti, servizi e asset.
+- Un asset può essere collegato solo a servizi e responsabili **della stessa organizzazione**, grazie a chiavi esterne composte.
+- Il dominio `criticality` accetta solo i quattro livelli previsti.
+- Vincoli `UNIQUE` che impediscono dipendenze e responsabilità duplicate.
+- Indici su tutte le chiavi esterne.
 
-Il progetto comprende:
+## Requisiti
 
-- Creazione delle tabelle e definizione delle relazioni.
-- Utilizzo di chiavi primarie e chiavi esterne.
-- Presenza di indici per supportare le operazioni di ricerca.
-- Funzione SQL `track_asset_changes` per la registrazione delle variazioni del livello di criticità degli asset.
-- Trigger per automatizzare la registrazione delle modifiche.
-- Vista `acn_export` per organizzare i dati destinati all'esportazione.
+- PostgreSQL 11 o successivo (testato su PostgreSQL 16)
+- Client `psql`, oppure uno strumento grafico come pgAdmin o DBeaver
 
-## Profili utente
+## Installazione
 
-Il progetto individua quattro profili target:
+```bash
+# 1. Clona la repository
+git clone https://github.com/flavihunt-coder/NIS2-Asset-Tracker.git
+cd NIS2-Asset-Tracker
 
-- Amministratore tecnico.
-- Responsabile del servizio.
-- Addetto alla sicurezza informatica.
-- Revisore o auditor.
+# 2. Crea il database
+createdb nis2
 
-Tali profili rappresentano i ruoli previsti nella progettazione. Nella versione attuale non è ancora implementato un sistema applicativo completo di autenticazione e autorizzazione differenziata per ruolo.
+# 3. Crea tabelle, vincoli, indici, trigger e vista
+psql -d nis2 -f nis2_asset_tracker.sql
+```
 
-## Installazione e utilizzo
+Con pgAdmin basta aprire il Query Tool sul database ed eseguire il contenuto di `nis2_asset_tracker.sql`.
 
-Per utilizzare il database:
+## Esempio di utilizzo
 
-1. Installare e avviare PostgreSQL.
-2. Creare un nuovo database.
-3. Aprire il file `NIS2 Asset Tracker.sql` presente nel repository.
-4. Eseguire lo script SQL nell'ambiente PostgreSQL utilizzato.
+```sql
+-- Dati di esempio
+INSERT INTO organization (name, tax_code, sector)
+VALUES ('Banca Esempio S.p.A.', '01234567890', 'Bancario');
 
-Lo script contiene le istruzioni per creare le strutture e le funzionalità previste dal progetto.
+INSERT INTO contact (org_id, full_name, role_name, email)
+VALUES (1, 'Mario Rossi', 'CISO', 'mario.rossi@example.com');
 
-## Limiti e sviluppi futuri
+INSERT INTO service (org_id, service_name, criticality_level, description)
+VALUES (1, 'Home banking', 'Critica', 'Servizio online per i clienti');
 
-La versione attuale costituisce una base per la gestione strutturata delle informazioni relative agli asset.
+INSERT INTO asset (org_id, service_id, asset_name, asset_type, criticality_level, owner_contact_id)
+VALUES (1, 1, 'srv-web-01', 'Server', 'Alta', 1);
 
-Tra i possibili sviluppi futuri sono previsti:
+INSERT INTO third_party (company_name, service_provided)
+VALUES ('Cloud Provider S.r.l.', 'Hosting IaaS');
 
-- Implementazione di un sistema completo di autenticazione e autorizzazione.
-- Gestione granulare dei ruoli e dei relativi privilegi.
-- Introduzione di ulteriori controlli di integrità dei dati.
-- Ampliamento delle funzionalità di audit.
-- Introduzione di meccanismi di cifratura e protezione delle informazioni.
-- Predisposizione di procedure di backup e ripristino.
-- Realizzazione di dashboard e report per il monitoraggio degli asset.
+INSERT INTO asset_dependency (asset_id, third_party_id, dependency_type)
+VALUES (1, 1, 'Hosting');
 
-## Repository
+-- Una variazione di criticità viene registrata automaticamente nello storico
+UPDATE asset SET criticality_level = 'Critica' WHERE asset_id = 1;
 
-Il codice sorgente del progetto è disponibile al seguente indirizzo:
+SELECT asset_id, old_criticality, new_criticality, changed_by, changed_at
+FROM asset_history;
 
-https://github.com/flavihunt-coder/NIS2-Asset-Tracker
+-- Vista di esportazione
+SELECT * FROM acn_export;
+```
 
----
+La vista `acn_export` restituisce una riga per ogni coppia asset-fornitore: un asset che dipende da più fornitori compare su più righe, con lo stesso `asset_id`.
 
-**NIS2 Asset Tracker – Progetto universitario**
+### Esempi di dati rifiutati dai vincoli
 
-Database relazionale per la gestione degli asset e il supporto alle attività di sicurezza informatica.
+```sql
+-- Livello di criticità non ammesso
+INSERT INTO asset (org_id, asset_name, criticality_level) VALUES (1, 'test', 'alta');
+
+-- Asset senza organizzazione
+INSERT INTO asset (asset_name) VALUES ('test');
+
+-- Dipendenza duplicata
+INSERT INTO asset_dependency (asset_id, third_party_id) VALUES (1, 1);
+```
+
+## Limiti noti e sviluppi futuri
+
+- Non è presente un sistema di autenticazione e autorizzazione per ruoli. È prevista l'introduzione di ruoli PostgreSQL basati sul principio del minimo privilegio, eventualmente con Row-Level Security.
+- Lo storico registra solo le variazioni di criticità, non è un sistema di audit completo.
+- I dati sensibili (e-mail, telefoni) non sono cifrati.
+- Tipologie di asset e di responsabilità sono ancora a testo libero.
+- Backup, ripristino e monitoraggio sono demandati alla gestione dell'infrastruttura.
+
+## Autore
+
+Flavio Nuncibello, project work "NIS2 Asset Tracker".
