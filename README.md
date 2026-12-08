@@ -1,4 +1,3 @@
-# NIS2-Asset-Tracker
 # NIS2 Asset Tracker
 
 ## Descrizione del progetto
